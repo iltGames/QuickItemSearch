@@ -750,6 +750,45 @@ QuickItemSearchSourceDB[769] = nil
 unrelated.scripts.OnClick(unrelated, "RightButton")
 assert(searchBox:GetText() == "boar meat" and not openedItem, "Unrelated items should keep their current search")
 
+local function VisibleChatChoice()
+    for _, button in ipairs(buttons) do
+        if button.action and button:IsShown() and button.parent:IsShown()
+            and button.label:GetText() == "Add to Chat" then return button end
+    end
+end
+
+do
+    local itemLink = "|Hitem:769|h[Chunk of Boar Meat]|h"
+    local hasDraft, inserted, opened = true, nil, nil
+    ChatEdit_InsertLink = function(link)
+        if not hasDraft then return false end
+        inserted = link
+        return true
+    end
+    ChatFrame_OpenChat = function(text) opened = text end
+    assert(VisibleChatChoice(), "Plain items should offer Add to Chat"):Click()
+    assert(inserted == itemLink and not opened, "Add to Chat should insert into the existing draft")
+
+    local isCached, timer = C_Item.IsItemDataCachedByID, C_Timer
+    local requested, canceled
+    hasDraft = false
+    C_Item.IsItemDataCachedByID = function() return false end
+    C_Item.RequestLoadItemDataByID = function(id) requested = id end
+    C_Timer = { NewTimer = function() return { Cancel = function() canceled = true end } end }
+    unrelated.scripts.OnClick(unrelated, "RightButton")
+    assert(VisibleChatChoice()):Click()
+    assert(requested == 769 and not opened, "Add to Chat should wait for an uncached item link")
+    C_Item.IsItemDataCachedByID = isCached
+    window.scripts.OnEvent(window, "ITEM_DATA_LOAD_RESULT", 769, true)
+    assert(opened == itemLink and canceled, "A loaded link should open a chat draft when needed")
+    C_Item.RequestLoadItemDataByID, C_Timer = nil, timer
+    ChatEdit_InsertLink, ChatFrame_OpenChat = nil, nil
+
+    assert(not PressWindowKey("ENTER"))
+    window.scripts.OnKeyUp(window, "ENTER")
+    assert(openedItem == "item:769" and not VisibleChatChoice(), "Enter should still inspect a plain item")
+end
+
 function addon.GetItemQuestRequirements()
     local quests = {}
     for id = 78, 88 do quests[#quests + 1] = { id = id, name = "Quest " .. id } end
@@ -770,7 +809,7 @@ local function PopupScrollbar(popup)
 end
 local questScrollbar = assert(PopupScrollbar(questPopup), "Long context menus must have a scrollbar")
 assert(questScrollbar:IsShown() and questScrollbar.value == 1)
-assert(questScrollbar.minimum == 1 and questScrollbar.maximum == 4, "The thumb range should match the hidden rows")
+assert(questScrollbar.minimum == 1 and questScrollbar.maximum == 5, "The thumb range should match the hidden rows")
 for _, button in ipairs(buttons) do
     if button.parent == questPopup and button:IsShown() then
         assert(button.query, "A quest menu should contain choices without pagination buttons")
@@ -779,8 +818,9 @@ end
 questPopup.scripts.OnMouseWheel(questPopup, -1)
 assert(questScrollbar.value == 2 and not VisiblePopupQuery("@quest 78") and VisiblePopupQuery("@quest 86"),
     "The mouse wheel should advance the popup one row")
+questScrollbar:SetValue(5)
+assert(VisiblePopupQuery("@quest 88") and VisibleChatChoice(), "The last page should show both quest and chat actions")
 questScrollbar:SetValue(4)
-assert(VisiblePopupQuery("@quest 88"), "Dragging the thumb to the end should expose the last choice")
 questScrollbar.scripts.OnMouseWheel(questScrollbar, 1)
 assert(questScrollbar.value == 3 and not VisiblePopupQuery("@quest 88"), "The wheel should work over the scrollbar")
 ingredient.scripts.OnClick(ingredient, "RightButton")
@@ -852,6 +892,16 @@ local function PreferenceCheckbox(panel, label)
     for _, check in ipairs(checkboxes) do
         if check.parent == panel and check.label and check.label:GetText() == label then return check end
     end
+end
+do
+    local label = "Add to Chat in item menus"
+    local compactChat = assert(PreferenceCheckbox(compact, label))
+    local settingsChat = assert(PreferenceCheckbox(addonOptions, label))
+    assert(compactChat:GetChecked() and settingsChat:GetChecked(), "Add to Chat should default to enabled")
+    compactChat:SetChecked(false)
+    compactChat:Click()
+    assert(QuickItemSearchSettings.addToChat == false and not settingsChat:GetChecked(),
+        "Disabling Add to Chat should sync both settings surfaces")
 end
 local settingsRewards = assert(PreferenceCheckbox(addonOptions, "Quest reward links"))
 assert(settingsRewards:GetChecked(), "Quest reward links should be on by default")
@@ -949,6 +999,8 @@ addon.GetItemQuestRequirements = function() return {} end
 assert(loadfile("UI.lua"))("QuickItemSearch", addon)
 addonOptions:Hide()
 addonOptions:Show()
+assert(assert(PreferenceCheckbox(addonOptions, "Add to Chat in item menus")):GetChecked() == false,
+    "The Add to Chat preference should persist after reload")
 local reloadedRewards = assert(PreferenceCheckbox(addonOptions, "Quest reward links"))
 assert(not reloadedRewards:GetChecked(), "Disabled quest reward links should persist after reload")
 assert(assert(PreferenceCheckbox(addonOptions, factionPreference)):GetChecked(),

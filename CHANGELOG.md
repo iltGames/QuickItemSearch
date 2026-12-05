@@ -1,3 +1,7 @@
+## Quick Item Search 0.4.26
+
+- Right-click an item and choose **Add to Chat** to insert its clickable link into your chat draft. The search cog and WoW's AddOns settings both have a toggle for this action.
+
 ## Quick Item Search 0.4.25
 
 - Clarify the name of the helper that builds NPC location, loot, and vendor results.

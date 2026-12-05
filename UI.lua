@@ -95,6 +95,10 @@ local function QuestRewardLinksEnabled()
     return GetSettings().questRewardLinks ~= false
 end
 
+local function AddToChatEnabled()
+    return GetSettings().addToChat ~= false
+end
+
 local function CanGoBack()
     return #backQueries > 0
         or (navigationQuery ~= (searchBox:GetText() or "") and navigationQuery:find("%S") ~= nil)
@@ -365,6 +369,8 @@ local function ShowHover(row)
         GameTooltip:AddLine("Right-click for related results.", 0.8, 0.8, 0.8, true)
     elseif #addon.GetItemQuestChoices(entry.id, QuestRewardLinksEnabled(), sources) > 0 then
         GameTooltip:AddLine("Right-click to open a quest.", 0.8, 0.8, 0.8, true)
+    elseif AddToChatEnabled() then
+        GameTooltip:AddLine("Right-click to add the item link to chat.", 0.8, 0.8, 0.8, true)
     end
     GameTooltip:Show()
 end
@@ -631,7 +637,9 @@ end
 
 local function OpenItem(link, action)
     SetActionMessage("")
-    if action == "chat" then
+    if action == "addToChat" then
+        if not ChatEdit_InsertLink(link) then ChatFrame_OpenChat(link) end
+    elseif action == "chat" then
         if not ChatEdit_InsertLink(link) then
             SetActionMessage("Open chat, then Shift-click the item to insert its link.")
         end
@@ -647,7 +655,7 @@ local function OpenItem(link, action)
     end
 end
 
-local function SelectResult(entry)
+local function SelectResult(entry, itemAction)
     local id = entry.id
     ClearPending()
     queryPopup:Hide()
@@ -694,7 +702,7 @@ local function SelectResult(entry)
         end
         return
     end
-    local action = IsModifiedClick("CHATLINK") and "chat"
+    local action = itemAction or IsModifiedClick("CHATLINK") and "chat"
         or IsModifiedClick("DRESSUP") and "preview"
         or "inspect"
     if C_Item.IsItemDataCachedByID(id) then
@@ -1061,6 +1069,7 @@ local function CreateQueryPopup()
         local isHistory = choices == history
         local historyOff = isHistory and GetHistoryLimit() == 0
         local heading = resultMenu == "quests" and "Open quest" or resultMenu and "Related results" or "Recent searches"
+        if resultMenu == "itemActions" then heading = "Item actions" end
         local unlockMenu = resultMenu == "unlock"
         if parentChoices then heading = unlockMenu and "How to learn" or "Add map pin" end
         local petMenu = resultMenu == "beasts"
@@ -1200,7 +1209,7 @@ local function CreateQueryPopup()
         buttons[index]:Click()
     end
 
-    function queryPopup.ShowResultChoices(owner)
+    function queryPopup.ShowResultChoices(owner, requireRelatedChoice)
         local entry = owner.entry
         if not entry or entry.sectionHeader or entry.toggleSection then return end
         local choices = addon.GetResultRelatedQueries(entry)
@@ -1239,8 +1248,16 @@ local function CreateQueryPopup()
                 choices[#choices + 1] = { name = label .. ": " .. quest.name, query = "@quest " .. quest.id }
             end
         end
+        local addToChat = not entry.kind and AddToChatEnabled()
+        if addToChat and (#choices > 0 or not requireRelatedChoice) then
+            choices[#choices + 1] = {
+                name = "Add to Chat",
+                action = function() SelectResult(entry, "addToChat") end,
+            }
+        end
         if #choices > 0 then
-            ShowChoices(owner, choices, entry.tameSources and "beasts" or related and "results" or "quests")
+            ShowChoices(owner, choices, entry.tameSources and "beasts"
+                or addToChat and "itemActions" or related and "results" or "quests")
             return queryPopup:IsShown()
         else
             queryPopup:Hide()
@@ -1264,9 +1281,9 @@ local function CreateQueryPopup()
     AddPopupButton("Examples", "Interface\\Icons\\INV_Misc_Book_09", -11, queryExamples)
 end
 
-local function OpenSelectedMenu()
+local function OpenSelectedMenu(requireRelatedChoice)
     local row = rows[selected - firstVisible + 1]
-    if not row or not queryPopup.ShowResultChoices(row) then return false end
+    if not row or not queryPopup.ShowResultChoices(row, requireRelatedChoice) then return false end
     queryPopup.MoveSelection(1)
     return true
 end
@@ -1308,7 +1325,7 @@ local function OnResultKeyDown(self, key)
             queryPopup.ActivateChoice()
         else
             local entry = results[selected]
-            if CanActivate(entry) and not OpenSelectedMenu() then SelectResult(entry) end
+            if CanActivate(entry) and not OpenSelectedMenu(true) then SelectResult(entry) end
         end
         return
     end
@@ -1444,10 +1461,23 @@ local function CreateSearchPreferences(panel, anchor, margin, includeDetailOptio
         if frame and frame:IsShown() then SearchNow() end
     end)
 
+    local addToChat = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+    addToChat:SetSize(24, 24)
+    addToChat:SetPoint("TOPLEFT", questFactions, "BOTTOMLEFT", 0, 0)
+    local addToChatLabel = addToChat:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    addToChatLabel:SetPoint("LEFT", addToChat, "RIGHT", 1, 0)
+    addToChatLabel:SetText("Add to Chat in item menus")
+    addToChat:SetHitRectInsets(0, -addToChatLabel:GetStringWidth() - 1, 0, 0)
+    addToChat:SetScript("OnClick", function(self)
+        GetSettings().addToChat = not not self:GetChecked()
+        if queryPopup and queryPopup.resultEntry then queryPopup:Hide() end
+        RefreshSearchPreferences()
+    end)
+
     local rewardLinks
     if includeDetailOptions then
         local detailsLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-        detailsLabel:SetPoint("TOPLEFT", questFactions, "BOTTOMLEFT", 0, -10)
+        detailsLabel:SetPoint("TOPLEFT", addToChat, "BOTTOMLEFT", 0, -10)
         detailsLabel:SetText("Detail view sections")
         local detailsBottom = AddSectionCheckboxes(detailsLabel, { "Previous quests", "Next quests", "NPC Loot", "Vendor Items" })
 
@@ -1470,6 +1500,7 @@ local function CreateSearchPreferences(panel, anchor, margin, includeDetailOptio
         for limit, button in pairs(limitButtons) do button:SetEnabled(limit ~= current) end
         for section, check in pairs(checks) do check:SetChecked(addon.IsAutomaticSectionEnabled(section)) end
         questFactions:SetChecked(addon.ShouldShowBothQuestFactions())
+        addToChat:SetChecked(AddToChatEnabled())
         if rewardLinks then rewardLinks:SetChecked(QuestRewardLinksEnabled()) end
     end
     panel:HookScript("OnShow", Refresh)
@@ -1479,7 +1510,7 @@ end
 local function CreateCompactOptions()
     local width = 272
     local panel = CreateFrame("Frame", "QuickItemSearchOptionsFrame", frame, "BackdropTemplate")
-    panel:SetSize(width, 158 + math.ceil(#addon.automaticSections / 2) * 24)
+    panel:SetSize(width, 182 + math.ceil(#addon.automaticSections / 2) * 24)
     panel:SetFrameStrata("DIALOG")
     panel:SetFrameLevel(frame:GetFrameLevel() + 5)
     panel:SetClampedToScreen(true)
@@ -1623,7 +1654,7 @@ local function CreateSearchControls()
         ReleaseResultKeyboard()
         self:ClearFocus()
         if not InCombatLockdown() then EnableResultKeyboard() end
-        if CanActivate(entry) and not OpenSelectedMenu() then SelectResult(entry) end
+        if CanActivate(entry) and not OpenSelectedMenu(true) then SelectResult(entry) end
     end)
     searchBox:SetScript("OnEscapePressed", function()
         if queryPopup:IsShown() then queryPopup:Hide()
