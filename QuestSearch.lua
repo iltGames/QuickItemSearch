@@ -279,7 +279,7 @@ local function QuestXPLabel(db, id)
 end
 
 local function QuestDetails(db, id, name)
-    local parts = { name }
+    local parts = {}
     local zone = Read(db.Quest, id, "zoneOrSort")
     local zoneName = type(zone) == "number" and zone > 0 and GetAreaInfo and Text(GetAreaInfo(zone))
     if zoneName then parts[#parts + 1] = zoneName end
@@ -288,7 +288,11 @@ local function QuestDetails(db, id, name)
         parts[#parts + 1] = ("Requires level %d"):format(requiredLevel)
     end
     parts[#parts + 1] = QuestXPLabel(db, id)
-    local title = (table.concat(parts, "  ·  "):gsub("|", "||"))
+    local title = name:gsub("|", "||")
+    if #parts > 0 then
+        local metadata = table.concat(parts, "  ·  "):gsub("|", "||")
+        title = title .. "\n|cffb5a892" .. metadata .. "|r"
+    end
     local catalog, loadCatalog
     if addon.IsAutomaticSectionEnabled("Next quests") or addon.IsAutomaticSectionEnabled("Previous quests") then
         catalog, loadCatalog = addon.ReadQuestieIndex(questIndex, db.Quest, AddQuestRecord)
@@ -296,10 +300,10 @@ local function QuestDetails(db, id, name)
 
     local function Rows(rewards)
         local rows = {}
-        AddQuestContacts(rows, db, Read(db.Quest, id, "startedBy"), "Starts quest")
-        AddQuestContacts(rows, db, Read(db.Quest, id, "finishedBy"), "Turn in")
         local objectives = Read(db.Quest, id, "objectives") or {}
         AddQuestObjectives(rows, db, id, objectives)
+        AddQuestContacts(rows, db, Read(db.Quest, id, "startedBy"), "Start")
+        AddQuestContacts(rows, db, Read(db.Quest, id, "finishedBy"), "Turn in")
         local required = {}
         for _, objective in ipairs(objectives[3] or {}) do required[#required + 1] = objective[1] end
         for _, itemID in ipairs(Read(db.Quest, id, "requiredSourceItems") or {}) do required[#required + 1] = itemID end

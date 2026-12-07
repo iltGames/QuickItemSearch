@@ -1,3 +1,9 @@
+## Quick Item Search 0.4.27
+
+- Quest details put objectives first and move zone, minimum level, and XP beneath the title. Previous and next quests start collapsed and show how many quests are in each list.
+- Recipe details show the number of ingredients needed per craft before each item name. The index now includes ingredients for 12 camping recipes. Use **Reagent quantities** in the search cog or WoW AddOns settings to toggle the counts.
+- Recipes learned from an item show the learning item and its known vendors, drops, or quest rewards. The search cog and WoW AddOns settings both offer a **Recipe sources** toggle.
+
 ## Quick Item Search 0.4.26
 
 - Right-click an item and choose **Add to Chat** to insert its clickable link into your chat draft. The search cog and WoW's AddOns settings both have a toggle for this action.

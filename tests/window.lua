@@ -509,6 +509,10 @@ quest:Click()
 assert(searchBox:GetText() == "@quest 86", "Clicking a quest should open its detail query")
 assert(not GetCurrentKeyBoardFocus() and PressWindowKey("W"), "Opening quest details must release typing focus")
 local nextQuests = assert(Result(function(entry) return entry.toggleSection == "Next quests" end))
+assert(not Result(function(entry) return entry.id == 84 end), "Follow-ups should start collapsed")
+assert(nextQuests.label:GetText() == "Next quests (1)", "The header should show the number of links")
+nextQuests:Click()
+assert(Result(function(entry) return entry.id == 84 end), "Clicking should reveal the follow-up")
 nextQuests:Click()
 assert(not Result(function(entry) return entry.id == 84 end), "A quest chain should collapse even with one link")
 questProgress = "3/4"
@@ -534,12 +538,13 @@ assert(not PressWindowKey("UP") and objectiveItem.selection:IsShown(), "Up shoul
 Result(function(entry) return entry.kind == "quest" and entry.id == 84 end):Click()
 assert(searchBox:GetText() == "@quest 84", "Clicking a follow-up should open its quest details")
 assert(not GetCurrentKeyBoardFocus() and PressWindowKey("W"), "Following a quest link must leave movement keys free")
-assert(Result(function(entry) return entry.name == "Previous quest" end)):Click()
+assert(not Result(function(entry) return entry.id == 86 end), "Prerequisites should start collapsed")
+assert(Result(function(entry) return entry.name == "Previous quest (1)" end)):Click()
 morePrerequisites = true
 window.scripts.OnEvent(window, "QUEST_LOG_UPDATE")
-assert(not Result(function(entry) return entry.id == 86 end),
-    "A collapsed chain should stay collapsed when more prerequisites are found")
-assert(Result(function(entry) return entry.name == "Previous quests" end)):Click()
+local previousQuests = assert(Result(function(entry) return entry.name == "Previous quests (2)" end))
+assert(Result(function(entry) return entry.id == 85 end) and previousQuests.selection:IsShown(),
+    "An open chain and its selected header should survive updates to its count and title")
 Result(function(entry) return entry.kind == "quest" and entry.id == 86 end):Click()
 assert(searchBox:GetText() == "@quest 86", "Clicking a prerequisite should open its quest details")
 
@@ -943,6 +948,24 @@ settingsNPCs:SetChecked(false)
 settingsNPCs:Click()
 assert(not compactNPCs:GetChecked() and not reloaded.IsAutomaticSectionEnabled("NPCs and Mobs"),
     "NPC visibility should sync across menus and persist across reloads")
+local compactRecipeSources = assert(PreferenceCheckbox(compact, "Recipe sources"))
+local settingsRecipeSources = assert(PreferenceCheckbox(addonOptions, "Recipe sources"))
+assert(compactRecipeSources:GetChecked() and settingsRecipeSources:GetChecked())
+compactRecipeSources:SetChecked(false)
+compactRecipeSources:Click()
+assert(not settingsRecipeSources:GetChecked() and not reloaded.IsAutomaticSectionEnabled("Recipe sources"))
+settingsRecipeSources:SetChecked(true)
+settingsRecipeSources:Click()
+assert(compactRecipeSources:GetChecked())
+do
+    local cog = assert(PreferenceCheckbox(compact, "Reagent quantities"))
+    local settings = assert(PreferenceCheckbox(addonOptions, "Reagent quantities"))
+    assert(cog:GetChecked() and settings:GetChecked(), "Reagent quantities should be on by default")
+    cog:SetChecked(false)
+    cog:Click()
+    assert(not settings:GetChecked() and not reloaded.IsAutomaticSectionEnabled("Reagent quantities"),
+        "Reagent quantities should sync across settings menus")
+end
 do
     local search = addon.Search
     function addon.Search(query)
@@ -1003,6 +1026,8 @@ assert(assert(PreferenceCheckbox(addonOptions, "Add to Chat in item menus")):Get
     "The Add to Chat preference should persist after reload")
 local reloadedRewards = assert(PreferenceCheckbox(addonOptions, "Quest reward links"))
 assert(not reloadedRewards:GetChecked(), "Disabled quest reward links should persist after reload")
+assert(not assert(PreferenceCheckbox(addonOptions, "Reagent quantities")):GetChecked(),
+    "Disabled reagent quantities should persist after reload")
 assert(assert(PreferenceCheckbox(addonOptions, factionPreference)):GetChecked(),
     "The quest chain faction preference should persist after reload")
 for _, section in ipairs({ "Next quests", "Previous quests", "NPC Loot", "Vendor Items" }) do
@@ -1035,14 +1060,16 @@ reward.scripts.OnClick(reward, "RightButton")
 ClickQuery("@quest 87")
 assert(searchBox:GetText() == "@quest 87", "Re-enabling links should restore cached reward quests")
 
-addon.index = { [3820] = "Stranglekelp", [14529] = "Runecloth Bandage" }
+addon.index = { [3820] = "Stranglekelp", [14529] = "Runecloth Bandage", [6068] = "Recipe: Shadow Oil",
+    [3824] = "Shadow Oil" }
 addon.recipes = {
-    { 501, "Kelp Draught", "Alchemy", 75, false, { 3820 } },
+    { 501, "Kelp Draught", "Alchemy", 75, false, { { 3820, 4 } } },
     { 18629, "Runecloth Bandage", "First Aid", false, 14529, { 14047 }, { 1, 260, 290, 320 },
         classicArtisanFirstAid = true },
+    { 3449, "Shadow Oil", "Alchemy", 165, 3824, { 3818 }, learningItemID = 6068 },
 }
 C_Item.IsItemDataCachedByID = function(id)
-    assert(id == 3820 or id == 14529, "Opening related recipes must keep spell IDs out of the item cache")
+    assert(id == 3820 or id == 14529 or id == 3824, "Opening related recipes must keep spell IDs out of the item cache")
     return false
 end
 C_Spell = { GetSpellTexture = Noop }
@@ -1051,8 +1078,14 @@ assert(loadfile("Questions.lua"))("QuickItemSearch", addon)
 function addon.Search(query)
     if query == "kelp" then return { { id = 3820, name = "Stranglekelp" } } end
     if query == "usedin 3820" then return addon.FindRecipesUsingItems({ { id = 3820 } }) end
+    if query == "@recipe 501" then return addon.SearchRecipeDetails(501) end
     if query == "runecloth bandage" then return { { id = 14529, name = "Runecloth Bandage" } } end
     if query == "craft fa" then return addon.SearchRecipes("", "craft", false, "First Aid") end
+    if query == "craft shadow oil" then
+        local results, hint, answer = addon.SearchRecipes("shadow oil", "craft")
+        return results, hint, nil, answer
+    end
+    if query == "shadow oil" then return { { id = 3824, name = "Shadow Oil" } } end
     return {}
 end
 local reloadToggle = SlashCmdList.QUICKITEMSEARCH
@@ -1061,6 +1094,17 @@ local kelp = assert(Result(function(entry) return entry.id == 3820 end))
 kelp.scripts.OnClick(kelp, "RightButton")
 ClickQuery("usedin 3820")
 assert(Result(function(entry) return entry.id == 501 end), "The reagent menu must open recipes despite old settings")
+do
+    reloadToggle("@recipe 501")
+    local reagent = assert(Result(function(entry) return entry.id == 3820 end))
+    assert(reagent.idLabel:GetText() == 3820, "Turning off quantities should keep the reagent item ID")
+    local settings = assert(PreferenceCheckbox(addonOptions, "Reagent quantities"))
+    settings:SetChecked(true)
+    settings:Click()
+    reagent = assert(Result(function(entry) return entry.id == 3820 end))
+    assert(reagent.label:GetText() == "×4 Stranglekelp" and not reagent.idLabel:GetText(),
+        "Turning on quantities should show the count before the item name")
+end
 for query, id in pairs({ ["runecloth bandage"] = 14529, ["craft fa"] = 18629 }) do
     reloadToggle(query)
     local bandage = assert(Result(function(entry) return entry.id == id end))
@@ -1068,6 +1112,18 @@ for query, id in pairs({ ["runecloth bandage"] = 14529, ["craft fa"] = 18629 }) 
     bandage.scripts.OnEnter(bandage)
     assert(table.concat(tooltipLines, "\n"):find("Doctor Gregory Victor", 1, true),
         query .. " should show the trainer note when hovering over Runecloth Bandage")
+end
+for query, id in pairs({ ["shadow oil"] = 3824, ["craft shadow oil"] = 3449 }) do
+    reloadToggle(query)
+    local result = assert(Result(function(entry) return entry.id == id end))
+    tooltipLines = {}
+    result.scripts.OnEnter(result)
+    assert(table.concat(tooltipLines, "\n"):find("Learn from Recipe: Shadow Oil", 1, true))
+    QuickItemSearchSettings.hiddenSections["Recipe sources"] = true
+    tooltipLines = {}
+    result.scripts.OnEnter(result)
+    assert(not table.concat(tooltipLines, "\n"):find("Learn from Recipe: Shadow Oil", 1, true))
+    QuickItemSearchSettings.hiddenSections["Recipe sources"] = nil
 end
 
 local placed

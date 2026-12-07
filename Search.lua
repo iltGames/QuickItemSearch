@@ -419,13 +419,18 @@ function addon.GetResultRelatedQueries(entry)
         local recipe = addon.GetRecipe and addon.GetRecipe(id)
         if recipe then
             local hasReagents = recipe[6] and #recipe[6] > 0
-            if hasReagents or recipe[5] then
+            if recipe.learningItemID and IsAutomaticSectionEnabled("Recipe sources")
+                and not addon.IsPTRItem(recipe.learningItemID) then
+                Add("Show recipe details", "@recipe " .. id)
+            elseif hasReagents or recipe[5] then
                 local label = hasReagents and (recipe[5] and "Show reagents and crafted item" or "Show reagents")
                     or "Show crafted item"
                 Add(label, "@recipe " .. id)
             end
-            local profession = entry.profession or recipe[3]
-            Add("Find " .. profession .. " trainers", "train " .. profession)
+            if not recipe.learningItemID then
+                local profession = entry.profession or recipe[3]
+                Add("Find " .. profession .. " trainers", "train " .. profession)
+            end
         end
         if entry.unlockLevel and addon.GetSpellUnlockChoices then
             local unlocks = addon.GetSpellUnlockChoices(entry)

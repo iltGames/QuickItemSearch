@@ -89,7 +89,10 @@ assert(rows[1].kind == "quest")
 assert(addon.Search("@q pie")[1].kind == "quest", "@q should find quests by title")
 
 rows, message, load = addon.Search("@quest 86")
-assert(message:find("Pie for Billy", 1, true) and message:find("Elwynn Forest", 1, true))
+assert(message:match("^Pie for Billy\n") and message:find("Elwynn Forest", 1, true),
+    "Quest details should put the title on its own line above the metadata")
+assert(rows[1].name == "Objectives" and rows[2].name == quests[86].objectivesText[1],
+    "Quest details should show objectives before contact and item rows")
 local function Find(found, predicate)
     for _, row in ipairs(found) do
         if predicate(row) then return row end
@@ -98,7 +101,7 @@ end
 local function FindName(name)
     return Find(rows, function(row) return row.name == name end)
 end
-assert(FindName("Billy Maclure").matchLabel == "Starts quest")
+assert(FindName("Billy Maclure").matchLabel == "Start")
 assert(FindName("Billy Maclure").pinEntity == "Npc" and FindName("Billy Maclure").pinEntityID == 247)
 assert(FindName("Auntie Bernice Stonefield").matchLabel == "Turn in")
 assert(FindName("Auntie Bernice Stonefield").pinEntityID == 246)

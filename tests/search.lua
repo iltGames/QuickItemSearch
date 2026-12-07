@@ -127,6 +127,7 @@ do
     assert(addon.Search("@object 2045")[1].name == "Area 40", "Object sources must open their locations")
     local reagents = addon.Search("@recipe 501")
     assert(reagents[1] and reagents[1].id == 3820, "Recipe details must show the linked recipe's reagents")
+    assert(not reagents[1].reagentQuantity, "Legacy recipe rows should keep an unknown quantity")
     assert(addon.Search("@madeby 12360")[1].id == 17187, "Crafted items must link to their output recipe")
     local getObject = LibQuestieDB.Object.Get
     function LibQuestieDB.Object.Get(id, field)
@@ -583,7 +584,7 @@ assert(unavailable:find("QuestieDB", 1, true))
 
 local bundled = {}
 for _, file in ipairs({ "ItemIndex", "PtrItemIndex", "SpellIndex", "RecipeIndex", "Questions", "Search", "SpellSearch",
-    "EmoteSearch", "RecipeSearch" }) do
+    "EmoteSearch", "RecipeSearch", "Sources" }) do
     assert(loadfile(file .. ".lua"))("QuickItemSearch", bundled)
 end
 assert(bundled.IsPTRItem(273608) and bundled.IsPTRItem(273610) and not bundled.IsPTRItem(241195))
@@ -599,6 +600,54 @@ assert(#recipes == 1 and recipes[1].id == 17187 and recipes[1].matchLabel == "Al
 assert(answer == "Requires Alchemy 275.")
 assert(table.concat(recipes[1].skillThresholds, "/") == "275/275/282/290")
 assert(bundled.GetItemRecipes(12360)[1].id == 17187)
+do
+    local reagents = section("@recipe 3449", "Reagents", bundled)
+    assert(#reagents == 3 and reagents[1].id == 3818 and reagents[1].reagentQuantity == 4
+        and reagents[2].id == 3369 and reagents[2].reagentQuantity == 4 and reagents[3].reagentQuantity == 1,
+        "Shadow Oil should show ingredients per craft, including the vial")
+    local found
+    for _, recipe in ipairs(bundled.Search("usedin 3818")) do
+        if recipe.id == 3449 then found = true end
+    end
+    assert(found, "Counted reagents should remain searchable by item")
+    reagents = section("@recipe 14891", "Reagents", bundled)
+    assert(reagents[1].id == 11370 and reagents[1].reagentQuantity == 8, "Smelting should show the ore quantity")
+    reagents = section("@recipe 1262998", "Reagents", bundled)
+    assert(reagents[1].id == 4470 and reagents[1].reagentQuantity == 5, "Camping recipes should show their ingredients")
+    QuickItemSearchSettings = { hiddenSections = { ["Reagent quantities"] = true } }
+    reagents = section("@recipe 3449", "Reagents", bundled)
+    assert(#reagents == 3 and reagents[1].id == 3818 and not reagents[1].reagentQuantity,
+        "Hiding quantities should keep the reagent rows available")
+    QuickItemSearchSettings = nil
+end
+do
+    QuickItemSearchSourceDB = {
+        [6068] = { { kind = "vendor", id = 2481, name = "Bliztik", zone = "Duskwood" } },
+        [3824] = { { kind = "drop", name = "Crafted output source" } },
+    }
+    local recipe = bundled.Search("craft shadow oil")[1]
+    local choices = bundled.GetResultRelatedQueries(recipe)
+    assert(choices[1].name == "Show recipe details" and choices[1].query == "@recipe 3449")
+    assert(#choices == 1, "Item-taught recipes should link to recipe details without suggesting a trainer")
+    local scroll = section("@recipe 3449", "Learn from", bundled)
+    assert(scroll and scroll[1].id == 6068 and scroll[1].name == "Recipe: Shadow Oil")
+    local sources = section("@recipe 3449", "Recipe sources", bundled)
+    assert(sources and #sources == 1 and sources[1].name == "Bliztik" and sources[1].vendorZone == "Duskwood",
+        "Recipe details should use the source of the learning item")
+    assert(not section("@recipe 2331", "Learn from", bundled), "Trainer recipes should have no learning item")
+    local trainerRecipe = bundled.Search("craft minor mana potion")[1]
+    assert(bundled.GetResultRelatedQueries(trainerRecipe)[2].query == "train Alchemy")
+    QuickItemSearchSettings = { hiddenSections = { ["Recipe sources"] = true } }
+    assert(not section("@recipe 3449", "Learn from", bundled))
+    assert(not section("@recipe 3449", "Recipe sources", bundled))
+    assert(section("@recipe 3449", "Reagents", bundled))
+    assert(bundled.Search("@sources 6068")[1].name == "Bliztik", "Direct item-source lookup should stay available")
+    QuickItemSearchSettings = nil
+    QuickItemSearchSourceDB[6068] = nil
+    assert(section("@recipe 3449", "Recipe sources", bundled)[1].kind == "text",
+        "Missing sources should leave the learning item visible with a source status")
+    QuickItemSearchSourceDB = nil
+end
 assert(table.concat(bundled.GetItemRecipes(2840)[1].skillThresholds, "/") == "1/25/47/70")
 assert(#bundled.GetItemRecipes(18258) == 2)
 for _, recipe in ipairs(bundled.recipes) do

@@ -31,7 +31,13 @@ local function RecipeResult(recipe, rank)
     return {
         id = id, name = name, kind = "spell", key = name:lower(), rank = rank, matchLabel = label, skill = skill,
         profession = profession, skillThresholds = recipe[7], trainingNote = trainingNote,
+        learningItemID = recipe.learningItemID,
     }
+end
+
+local function ReadReagent(reagent)
+    if type(reagent) == "table" then return reagent[1], reagent[2] end
+    return reagent
 end
 
 local function IndexRecipes()
@@ -45,7 +51,8 @@ local function IndexRecipes()
             rows[#rows + 1] = RecipeResult(recipe, 3)
             recipesByOutput[output] = rows
         end
-        for _, id in ipairs(recipe[6] or {}) do
+        for _, reagent in ipairs(recipe[6] or {}) do
+            local id = ReadReagent(reagent)
             local recipes = recipesByReagent[id] or {}
             recipes[recipe] = true
             recipesByReagent[id] = recipes
@@ -96,7 +103,8 @@ function addon.SearchRecipeUses(target, findItems)
     if target == "" then
         local seen, reagents = {}, {}
         for _, recipe in ipairs(addon.recipes) do
-            for _, id in ipairs(recipe[6] or {}) do
+            for _, reagent in ipairs(recipe[6] or {}) do
+                local id = ReadReagent(reagent)
                 local name = addon.index[id]
                 if name and not seen[id] and not addon.IsPTRItem(id) then
                     seen[id] = true
@@ -131,12 +139,23 @@ function addon.SearchRecipeDetails(spellID)
     local recipe = addon.GetRecipe(spellID)
     if not recipe then return {}, "No indexed recipe for this spell." end
     local sections = {}
-    local function AddItems(title, ids)
+    local showQuantities = addon.IsAutomaticSectionEnabled("Reagent quantities")
+    local function AddItems(title, items)
         local rows = {}
-        for _, id in ipairs(ids) do
-            if not addon.IsPTRItem(id) then rows[#rows + 1] = { id = id, name = addon.index[id] } end
+        for _, item in ipairs(items) do
+            local id, quantity = ReadReagent(item)
+            if not addon.IsPTRItem(id) then
+                rows[#rows + 1] = { id = id, name = addon.index[id], reagentQuantity = showQuantities and quantity or nil }
+            end
         end
         if #rows > 0 then sections[#sections + 1] = { title = title, rows = rows } end
+    end
+    local learningItemID = recipe.learningItemID
+    if learningItemID and addon.IsAutomaticSectionEnabled("Recipe sources") and not addon.IsPTRItem(learningItemID) then
+        AddItems("Learn from", { learningItemID })
+        local sources, hint = addon.SearchItemSources(learningItemID)
+        if #sources == 0 then sources[1] = { kind = "text", name = hint } end
+        sections[#sections + 1] = { title = "Recipe sources", rows = sources }
     end
     AddItems("Reagents", recipe[6] or {})
     if recipe[5] then AddItems("Crafted item", { recipe[5] }) end

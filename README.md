@@ -24,7 +24,7 @@ Click **Loot** or **Sells** to collapse or expand it. Use **NPC Loot** and **Ven
 
 A plain search like `pie` includes matching names under **Quests**. Use `@quest` or `@q` to search only quest names, or use `@quest 86` to open a quest directly. Select a quest to see its zone, start and turn-in contacts, objectives, and indexed item rewards. Hover or click the required and reward items to inspect them. Right-click any required item in the search results to open one of the quests that uses it. Quests in your log also show live objective progress when the game provides it.
 
-Select a quest under **Previous quests** or **Next quests** to open its details. Both lists show the closest links first, with labels for how many steps each quest is from the one you're viewing. Click either heading to collapse or expand the list. Both visibility options are under **Detail view sections** in WoW AddOns settings.
+**Previous quests** and **Next quests** start collapsed and show their quest counts. Click a heading to see the closest links first, with labels for how many steps each quest is from the one you're viewing. Select a quest to open its details. Both visibility options are under **Detail view sections** in WoW AddOns settings.
 
 Search for a partial name or abbreviation like `zul farrak`, `zf`, or `brd` and click a match under **Dungeons** to open its loot view. Use `@dungeon`, `@instance`, `@d`, `@dung`, or `@inst` to go straight to loot from AtlasLoot and Forever Dungeon Journal. These shortcuts accept the same names and abbreviations. `dm` includes both Deadmines and Dire Maul. Omit the name after a shortcut to look up your current dungeon or raid. Drops are grouped by boss, with a separate Trash section when available. The summary shows the instance level range and boss headings show levels when known. Results show rare-or-better items and uncommon-or-better recipes.
 
@@ -45,6 +45,10 @@ Search `@spell bite` for hunter pet ability ranks or `@spell bite 3` for a speci
 Use `petspells` or `@petspells` to browse all hunter pet abilities. The singular forms `petspell` and `@petspell` work too. Add a name and optional rank to filter, such as `@petspell bite 3`.
 
 Type `craft arcanite transmute` to see the recipe's Alchemy skill thresholds. Search by recipe name, crafted item name, or recipe spell ID. The four numbers show the starting skill, yellow, green, and gray. A question mark indicates an unknown starting skill. On a crafted item, **Show how to craft this** lists its recipes and their thresholds.
+
+When a recipe is learned from an item, its tooltip names the item. Right-click the recipe and select **Show recipe details** to see the item and its known vendors, drops, or quest rewards. Use **Recipe sources** in the search cog or WoW AddOns settings to toggle these details.
+
+The **Reagents** section shows how many of each ingredient you need per craft. Use **Reagent quantities** in the search cog or WoW AddOns settings to toggle the counts.
 
 Use `enchant gloves agil` or `gloves enchant agi` to find glove enchants that grant Agility. `enchant chest agil` also matches chest enchants that grant all primary stats.
 

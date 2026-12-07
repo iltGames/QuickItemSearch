@@ -66,7 +66,7 @@ local EnableResultKeyboard
 local rows, results = {}, {}
 local primaryResults, resultSections
 local expandedSections
-local collapsedDetailSections
+local detailSectionExpansion
 local selected = 1
 local firstVisible = 1
 local syncingScrollbar
@@ -174,7 +174,9 @@ local function UpdateRow(row)
     local entry = row.entry
     local name, _, quality, icon
     local detail = entry.matchLabel or entry.id
-    if entry.gatheringThresholds then
+    if entry.reagentQuantity then
+        detail = entry.matchLabel
+    elseif entry.gatheringThresholds then
         detail = FormatSkillThresholds(entry.gatheringProfession, entry.gatheringThresholds)
     elseif entry.skillThresholds then
         detail = FormatSkillThresholds(entry.profession, entry.skillThresholds)
@@ -220,6 +222,9 @@ local function UpdateRow(row)
     row.icon:SetShown(showIcon)
     row.iconBorder:SetShown(showIcon)
     local label = entry.nodeName or name or entry.name or ("Item " .. entry.id)
+    if entry.reagentQuantity then
+        label = ("×%d %s"):format(entry.reagentQuantity, label)
+    end
     row.label:SetText((label:gsub("|", "||")))
     row.idLabel:SetText(detail)
     quality = quality or entry.quality
@@ -295,6 +300,14 @@ local function RenderResults()
     end
 end
 
+local function AppendRecipeLearningItem(recipe)
+    local id = recipe.learningItemID
+    if id and not addon.IsPTRItem(id) then
+        local name = addon.index[id] or ("Item " .. id)
+        GameTooltip:AddLine("Learn from " .. name:gsub("|", "||"), 0.8, 0.8, 0.8, true)
+    end
+end
+
 local function ShowHover(row)
     local entry = row.entry
     if not entry or entry.sectionHeader or entry.toggleSection then return end
@@ -339,6 +352,7 @@ local function ShowHover(row)
             addon.AppendSpellUnlockSources(GameTooltip, entry)
         end
         if entry.trainingNote then GameTooltip:AddLine(entry.trainingNote, 0.8, 0.8, 0.8, true) end
+        if addon.IsAutomaticSectionEnabled("Recipe sources") then AppendRecipeLearningItem(entry) end
         GameTooltip:Show()
         return
     end
@@ -353,6 +367,9 @@ local function ShowHover(row)
     local recipes = ItemRecipes(entry.id)
     if recipes and #recipes == 1 and recipes[1].trainingNote then
         GameTooltip:AddLine(recipes[1].trainingNote, 0.8, 0.8, 0.8, true)
+    end
+    if recipes and addon.IsAutomaticSectionEnabled("Recipe sources") then
+        for _, recipe in ipairs(recipes) do AppendRecipeLearningItem(recipe) end
     end
     local hasRelated = entry.questReward or recipes
         or (nodes and #nodes > 0)
@@ -448,7 +465,11 @@ local function CanActivate(entry)
 end
 
 local function IsSectionExpanded(entry)
-    if entry.sectionHeader then return not collapsedDetailSections[entry.toggleSection] end
+    if entry.sectionHeader then
+        local expanded = detailSectionExpansion[entry.toggleSection]
+        if expanded ~= nil then return expanded end
+        return not entry.startsCollapsed
+    end
     return expandedSections[entry.toggleSection] == true
 end
 
@@ -463,8 +484,11 @@ local function RenderSearchSections(selectedSection)
         selected = #results
     end
 
-    local function AppendDetailHeader(title, key)
-        local header = { kind = "text", name = title, sectionHeader = true, toggleSection = key or title }
+    local function AppendDetailHeader(title, key, questCount)
+        local header = {
+            kind = "text", name = questCount and ("%s (%d)"):format(title, questCount) or title,
+            sectionHeader = true, toggleSection = key or title, startsCollapsed = questCount ~= nil,
+        }
         local expanded = IsSectionExpanded(header)
         header.matchLabel = expanded and "Collapse" or "Expand"
         results[#results + 1] = header
@@ -506,7 +530,7 @@ local function RenderSearchSections(selectedSection)
         while index <= #primaryResults do
             local entry = primaryResults[index]
             if entry.collapsible then
-                if AppendDetailHeader(entry.name, entry.sectionKey) then
+                if AppendDetailHeader(entry.name, entry.sectionKey, entry.collapsible) then
                     for i = index + 1, index + entry.collapsible do results[#results + 1] = primaryResults[i] end
                 end
                 index = index + entry.collapsible
@@ -542,7 +566,7 @@ local function ShowResults(matches, hint, answerText, sections, preserveSections
         selected, firstVisible = sections and not sections.collapsible and 2 or 1, 1
     end
     resultSections = sections
-    if not preserveSections then expandedSections, collapsedDetailSections = {}, {} end
+    if not preserveSections then expandedSections, detailSectionExpansion = {}, {} end
     local summaryText = hint or (#primaryResults == 0 and "No results found." or "")
     summary:SetText(summaryText)
     summary:SetShown(summaryText ~= "")
@@ -663,7 +687,7 @@ local function SelectResult(entry, itemAction)
         local title = entry.toggleSection
         local wasExpanded = IsSectionExpanded(entry)
         if entry.sectionHeader then
-            collapsedDetailSections[title] = wasExpanded or nil
+            detailSectionExpansion[title] = not wasExpanded
         else
             expandedSections[title] = not wasExpanded or nil
         end
@@ -1447,10 +1471,14 @@ local function CreateSearchPreferences(panel, anchor, margin, includeDetailOptio
         return -10 - math.ceil(#sections / 2) * 24
     end
     local sectionBottom = AddSectionCheckboxes(sectionsLabel, addon.automaticSections)
+    local recipeDetailsLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    recipeDetailsLabel:SetPoint("TOPLEFT", sectionsLabel, "BOTTOMLEFT", 0, sectionBottom)
+    recipeDetailsLabel:SetText("Recipe details")
+    local recipeDetailsBottom = AddSectionCheckboxes(recipeDetailsLabel, { "Recipe sources", "Reagent quantities" })
 
     local questFactions = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
     questFactions:SetSize(24, 24)
-    questFactions:SetPoint("TOPLEFT", sectionsLabel, "BOTTOMLEFT", 0, sectionBottom)
+    questFactions:SetPoint("TOPLEFT", recipeDetailsLabel, "BOTTOMLEFT", 0, recipeDetailsBottom)
     local questFactionsLabel = questFactions:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     questFactionsLabel:SetPoint("LEFT", questFactions, "RIGHT", 1, 0)
     questFactionsLabel:SetText("Show both factions in quest chains")
@@ -1510,7 +1538,7 @@ end
 local function CreateCompactOptions()
     local width = 272
     local panel = CreateFrame("Frame", "QuickItemSearchOptionsFrame", frame, "BackdropTemplate")
-    panel:SetSize(width, 182 + math.ceil(#addon.automaticSections / 2) * 24)
+    panel:SetSize(width, 230 + math.ceil(#addon.automaticSections / 2) * 24)
     panel:SetFrameStrata("DIALOG")
     panel:SetFrameLevel(frame:GetFrameLevel() + 5)
     panel:SetClampedToScreen(true)
