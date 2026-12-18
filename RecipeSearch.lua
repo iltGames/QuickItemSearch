@@ -1,4 +1,4 @@
-local _, addon = ...
+local addonName, addon = ...
 local recipesByOutput, recipesByReagent, recipesBySpell
 
 local allStatsEnchants = { [13626] = true, [13700] = true, [13941] = true, [20025] = true }
@@ -31,13 +31,51 @@ local function RecipeResult(recipe, rank)
     return {
         id = id, name = name, kind = "spell", key = name:lower(), rank = rank, matchLabel = label, skill = skill,
         profession = profession, skillThresholds = recipe[7], trainingNote = trainingNote,
-        learningItemID = recipe.learningItemID,
+        learningItemID = recipe.learningItemID, recipe = recipe,
     }
 end
 
 local function ReadReagent(reagent)
     if type(reagent) == "table" then return reagent[1], reagent[2] end
     return reagent
+end
+
+local function ReadSavedPrice(lookup, itemID)
+    if type(lookup) ~= "function" then return end
+    local ok, price = pcall(lookup, addonName, itemID)
+    if ok and type(price) == "number" and price > 0 and price < math.huge then return price end
+end
+
+local function FormatPrice(price)
+    return C_CurrencyInfo.GetCoinTextureString(math.ceil(price), 12)
+end
+
+local function CraftingCostText(reagents, api)
+    if not reagents or #reagents == 0 then return "no reagent data" end
+    local total = 0
+    for _, reagent in ipairs(reagents) do
+        local itemID, quantity = ReadReagent(reagent)
+        if not quantity then return "missing quantities" end
+        local auction = ReadSavedPrice(api.GetAuctionPriceByItemID, itemID)
+        local vendor = ReadSavedPrice(api.GetVendorPriceByItemID, itemID)
+        local price = auction and vendor and math.min(auction, vendor) or auction or vendor
+        if not price then return "missing prices" end
+        total = total + price * quantity
+    end
+    return FormatPrice(total)
+end
+
+function addon.GetRecipePriceText(recipe)
+    if not recipe or not addon.IsAutomaticSectionEnabled("Crafting cost") then return end
+    local api = Auctionator and Auctionator.API and Auctionator.API.v1
+    if not api or type(api.GetAuctionPriceByItemID) ~= "function" then return end
+    local outputID, reagents = recipe[5], recipe[6]
+    if not outputID and (not reagents or #reagents == 0) then return end
+
+    local cost = "Cost / craft: " .. CraftingCostText(reagents, api)
+    if not outputID then return cost end
+    local sale = ReadSavedPrice(api.GetAuctionPriceByItemID, outputID)
+    return cost .. "  ·  Sale / item: " .. (sale and FormatPrice(sale) or "no saved price")
 end
 
 local function IndexRecipes()
@@ -162,7 +200,10 @@ function addon.SearchRecipeDetails(spellID)
     local first = table.remove(sections, 1)
     if not first then return {}, "No indexed reagents or crafted item." end
     sections.title = first.title
-    return first.rows, recipe[2]:gsub("|", "||"), nil, nil, sections
+    local summary = recipe[2]:gsub("|", "||")
+    local prices = addon.GetRecipePriceText(recipe)
+    if prices then summary = summary .. "  ·  " .. prices end
+    return first.rows, summary, nil, nil, sections
 end
 
 function addon.SearchRecipes(target, action, automatic, requiredProfession)

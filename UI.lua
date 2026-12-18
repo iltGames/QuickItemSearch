@@ -65,6 +65,7 @@ local MENU_KEYS = "Up / Down   Navigate     Enter   Choose     Left / Esc   Back
 local EnableResultKeyboard
 local rows, results = {}, {}
 local primaryResults, resultSections
+local resultHint, singleRecipeResult
 local expandedSections
 local detailSectionExpansion
 local selected = 1
@@ -260,6 +261,16 @@ local function SetActionMessage(text)
 end
 
 local function RenderResults()
+    local entry = results[selected]
+    if not (entry and entry.recipe) then entry = singleRecipeResult end
+    local prices = entry and addon.GetRecipePriceText(entry.recipe)
+    if prices and (entry ~= singleRecipeResult or resultSections and resultSections.title == "Items") then
+        prices = entry.name:gsub("|", "||") .. "  ·  " .. prices
+    end
+    local summaryText = prices or resultHint or ""
+    summary:SetText(summaryText)
+    summary:SetShown(summaryText ~= "")
+
     local canScroll = #results > visibleRows
     local top = ResultsTop()
     for index, row in ipairs(rows) do
@@ -352,6 +363,8 @@ local function ShowHover(row)
             addon.AppendSpellUnlockSources(GameTooltip, entry)
         end
         if entry.trainingNote then GameTooltip:AddLine(entry.trainingNote, 0.8, 0.8, 0.8, true) end
+        local prices = entry.recipe and addon.GetRecipePriceText(entry.recipe)
+        if prices then GameTooltip:AddLine(prices, 0.8, 0.8, 0.8, true) end
         if addon.IsAutomaticSectionEnabled("Recipe sources") then AppendRecipeLearningItem(entry) end
         GameTooltip:Show()
         return
@@ -545,6 +558,22 @@ local function RenderSearchSections(selectedSection)
     RenderResults()
 end
 
+local function FindSummaryRecipe(matches, sections)
+    if #matches == 1 and matches[1].recipe then return matches[1] end
+    local recipe
+    for _, section in ipairs(sections or {}) do
+        if section.title == "Recipes" then
+            for _, entry in ipairs(section.rows) do
+                if entry.recipe and entry.rank == 3 then
+                    if recipe then return end
+                    recipe = entry
+                end
+            end
+        end
+    end
+    return recipe
+end
+
 local function ShowResults(matches, hint, answerText, sections, preserveSections)
     local selectedHeader = preserveSections and SelectedDetailHeader()
     if resultKeyboardActive then
@@ -567,15 +596,14 @@ local function ShowResults(matches, hint, answerText, sections, preserveSections
     end
     resultSections = sections
     if not preserveSections then expandedSections, detailSectionExpansion = {}, {} end
-    local summaryText = hint or (#primaryResults == 0 and "No results found." or "")
-    summary:SetText(summaryText)
-    summary:SetShown(summaryText ~= "")
+    resultHint = hint or (#primaryResults == 0 and "No results found." or "")
+    singleRecipeResult = FindSummaryRecipe(matches, sections)
     message:Hide()
     RenderSearchSections(selectedHeader)
 end
 
 local function UpdateQuestDetails(matches, hint)
-    local changed = #matches ~= #primaryResults or hint ~= summary:GetText()
+    local changed = #matches ~= #primaryResults or hint ~= resultHint
     if not changed then
         for i, entry in ipairs(matches) do
             local previous = primaryResults[i]
@@ -588,8 +616,7 @@ local function UpdateQuestDetails(matches, hint)
     if not changed then return end
     HideHover()
     primaryResults = matches
-    summary:SetText(hint)
-    summary:SetShown(hint ~= nil and hint ~= "")
+    resultHint, singleRecipeResult = hint, nil
     RenderSearchSections(SelectedDetailHeader())
 end
 
@@ -1457,7 +1484,8 @@ local function CreateSearchPreferences(panel, anchor, margin, includeDetailOptio
             check:SetPoint("TOPLEFT", heading, "BOTTOMLEFT", column * 122, -4 - row * 24)
             local label = check:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
             label:SetPoint("LEFT", check, "RIGHT", 1, 0)
-            label:SetText(section)
+            -- Use the existing saved key for the renamed recipe price setting.
+            label:SetText(section == "Crafting cost" and "Recipe prices" or section)
             check:SetHitRectInsets(0, -label:GetStringWidth() - 1, 0, 0)
             check:SetScript("OnClick", function(self)
                 local settings = GetSettings()
@@ -1474,7 +1502,7 @@ local function CreateSearchPreferences(panel, anchor, margin, includeDetailOptio
     local recipeDetailsLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     recipeDetailsLabel:SetPoint("TOPLEFT", sectionsLabel, "BOTTOMLEFT", 0, sectionBottom)
     recipeDetailsLabel:SetText("Recipe details")
-    local recipeDetailsBottom = AddSectionCheckboxes(recipeDetailsLabel, { "Recipe sources", "Reagent quantities" })
+    local recipeDetailsBottom = AddSectionCheckboxes(recipeDetailsLabel, { "Recipe sources", "Reagent quantities", "Crafting cost" })
 
     local questFactions = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
     questFactions:SetSize(24, 24)
@@ -1538,7 +1566,7 @@ end
 local function CreateCompactOptions()
     local width = 272
     local panel = CreateFrame("Frame", "QuickItemSearchOptionsFrame", frame, "BackdropTemplate")
-    panel:SetSize(width, 230 + math.ceil(#addon.automaticSections / 2) * 24)
+    panel:SetSize(width, 254 + math.ceil(#addon.automaticSections / 2) * 24)
     panel:SetFrameStrata("DIALOG")
     panel:SetFrameLevel(frame:GetFrameLevel() + 5)
     panel:SetClampedToScreen(true)
@@ -1778,15 +1806,13 @@ local function CreateWindow()
             if button == "RightButton" then
                 if queryPopup.ShowResultChoices(self) then
                     selected = self.resultIndex
-                    for _, visible in ipairs(rows) do SetRowSelected(visible, visible == self) end
+                    RenderResults()
                 end
                 return
             end
             ResetResultKeys()
             selected = self.resultIndex
-            for _, visible in ipairs(rows) do
-                SetRowSelected(visible, visible == self)
-            end
+            RenderResults()
             local entry = self.entry
             if entry.sectionHeader then searchBox:ClearFocus() end
             SelectResult(entry)

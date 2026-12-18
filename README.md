@@ -50,6 +50,8 @@ When a recipe is learned from an item, its tooltip names the item. Right-click t
 
 The **Reagents** section shows how many of each ingredient you need per craft. Use **Reagent quantities** in the search cog or WoW AddOns settings to toggle the counts.
 
+With Auctionator enabled, the text above recipe results and details shows the estimated crafting cost and sale value. In a results list, the prices follow the selected recipe. **Cost / craft** uses the lowest saved auction or vendor unit price for each reagent. **Sale / item** uses the crafted item's saved auction price per unit. Use **Recipe prices** in the search cog or WoW AddOns settings to hide both values.
+
 Use `enchant gloves agil` or `gloves enchant agi` to find glove enchants that grant Agility. `enchant chest agil` also matches chest enchants that grant all primary stats.
 
 Type `stranglekelp usedin`, `what is stranglekelp used in?`, or `usedin 3820` to find indexed recipes that consume the item as a reagent. Click a result to inspect the recipe spell.

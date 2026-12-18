@@ -601,6 +601,52 @@ assert(answer == "Requires Alchemy 275.")
 assert(table.concat(recipes[1].skillThresholds, "/") == "275/275/282/290")
 assert(bundled.GetItemRecipes(12360)[1].id == 17187)
 do
+    local auctions = { [3818] = 12000, [3369] = 2500, [3372] = 1000, [3824] = 75000 }
+    Auctionator = { API = { v1 = {
+        GetAuctionPriceByItemID = function(_, id) return auctions[id] end,
+        GetVendorPriceByItemID = function(_, id) return ({ [3372] = 200, [3824] = 100 })[id] end,
+    } } }
+    C_CurrencyInfo = { GetCoinTextureString = tostring }
+    local function Prices(row)
+        return bundled.GetRecipePriceText(row.recipe)
+    end
+    local query = "craft shadow oil"
+    local expectedPrices = "Cost / craft: 58200  ·  Sale / item: 75000"
+    assert(Prices(bundled.Search(query)[1]) == expectedPrices, "Use the cheaper reagent price and the output's auction price")
+    assert(Prices(bundled.GetItemRecipes(3824)[1]) == expectedPrices, "Price cached output recipe rows")
+    local uses = bundled.Search("usedin 3818")
+    local shadowOil
+    for _, row in ipairs(uses) do
+        if row.id == 3449 then
+            shadowOil = row
+            break
+        end
+    end
+    assert(shadowOil and Prices(shadowOil) == expectedPrices, "Price reagent search results")
+    assert(Prices(section("shadow oil", "Recipes", bundled)[1]) == expectedPrices)
+    local _, hint = bundled.Search("@recipe 3449")
+    assert(hint == "Shadow Oil  ·  " .. expectedPrices, "Show both values in recipe details")
+    auctions[3818] = 13000
+    auctions[3372] = nil
+    assert(Prices(bundled.GetItemRecipes(3824)[1]) == "Cost / craft: 62200  ·  Sale / item: 75000",
+        "Use current saved prices, including vendor-only reagents")
+    auctions[3369] = nil
+    assert(Prices(bundled.Search(query)[1]) == "Cost / craft: missing prices  ·  Sale / item: 75000",
+        "A missing reagent price should still allow a sale estimate")
+    auctions[3369], auctions[3824] = 2500, nil
+    assert(Prices(bundled.Search(query)[1]) == "Cost / craft: 62200  ·  Sale / item: no saved price",
+        "A missing auction price for the output should still allow a cost estimate")
+    assert(Prices(addon.Search("craft 501")[1]) == "Cost / craft: missing quantities",
+        "Legacy reagent IDs have unknown quantities and recipes without an output have no sale price")
+    QuickItemSearchSettings = { hiddenSections = { ["Crafting cost"] = true } }
+    assert(not Prices(bundled.Search(query)[1]), "The saved setting should hide both values on direct searches")
+    local _, hiddenHint = bundled.Search("@recipe 3449")
+    assert(hiddenHint == "Shadow Oil", "The setting should hide costs in details")
+    QuickItemSearchSettings = nil
+    Auctionator, C_CurrencyInfo = nil, nil
+    assert(not Prices(bundled.Search(query)[1]), "Recipes should still work without Auctionator")
+end
+do
     local reagents = section("@recipe 3449", "Reagents", bundled)
     assert(#reagents == 3 and reagents[1].id == 3818 and reagents[1].reagentQuantity == 4
         and reagents[2].id == 3369 and reagents[2].reagentQuantity == 4 and reagents[3].reagentQuantity == 1,

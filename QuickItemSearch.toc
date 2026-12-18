@@ -1,11 +1,11 @@
 ## Interface: 16001
 ## Title: Quick Item Search
 ## Notes: Search WoW Forever items and view their in-game tooltips.
-## Version: 0.4.27
+## Version: 0.4.28
 ## IconTexture: Interface\Icons\INV_Misc_Spyglass_03
 ## AddonCompartmentFunc: QuickItemSearch_Toggle
 ## Dependencies: QuestieDB
-## OptionalDeps: AtlasLootClassic, Questie, ForeverDungeonJournal, WhatsTraining
+## OptionalDeps: AtlasLootClassic, Questie, ForeverDungeonJournal, WhatsTraining, Auctionator
 ## SavedVariables: QuickItemSearchSourceDB, QuickItemSearchSettings
 
 ItemIndex.lua

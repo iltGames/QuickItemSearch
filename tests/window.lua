@@ -1,7 +1,7 @@
 local function Noop() end
 
 local resizeHandle
-local buttons, checkboxes, sliders = {}, {}, {}
+local buttons, checkboxes, sliders, fontStrings = {}, {}, {}, {}
 local addonOptions, openedSettingsCategory
 Settings = {
     RegisterCanvasLayoutCategory = function(panel)
@@ -92,7 +92,12 @@ local function Widget()
     })
 end
 methods.CreateTexture = Widget
-methods.CreateFontString = Widget
+function methods:CreateFontString()
+    local label = Widget()
+    label.parent = self
+    fontStrings[#fontStrings + 1] = label
+    return label
+end
 function methods:GetName() return self.name end
 function CreateFrame(kind, name, parent)
     local frame = Widget()
@@ -967,6 +972,15 @@ do
         "Reagent quantities should sync across settings menus")
 end
 do
+    local cog = assert(PreferenceCheckbox(compact, "Recipe prices"))
+    local settings = assert(PreferenceCheckbox(addonOptions, "Recipe prices"))
+    assert(cog:GetChecked() and settings:GetChecked(), "Recipe prices should be on by default")
+    cog:SetChecked(false)
+    cog:Click()
+    assert(not settings:GetChecked() and not reloaded.IsAutomaticSectionEnabled("Crafting cost"),
+        "Crafting costs should sync across settings menus")
+end
+do
     local search = addon.Search
     function addon.Search(query)
         if query ~= "@sources 1" then return search(query) end
@@ -1028,6 +1042,8 @@ local reloadedRewards = assert(PreferenceCheckbox(addonOptions, "Quest reward li
 assert(not reloadedRewards:GetChecked(), "Disabled quest reward links should persist after reload")
 assert(not assert(PreferenceCheckbox(addonOptions, "Reagent quantities")):GetChecked(),
     "Disabled reagent quantities should persist after reload")
+assert(not assert(PreferenceCheckbox(addonOptions, "Recipe prices")):GetChecked(),
+    "Disabled recipe prices should persist after reload")
 assert(assert(PreferenceCheckbox(addonOptions, factionPreference)):GetChecked(),
     "The quest chain faction preference should persist after reload")
 for _, section in ipairs({ "Next quests", "Previous quests", "NPC Loot", "Vendor Items" }) do
@@ -1066,7 +1082,7 @@ addon.recipes = {
     { 501, "Kelp Draught", "Alchemy", 75, false, { { 3820, 4 } } },
     { 18629, "Runecloth Bandage", "First Aid", false, 14529, { 14047 }, { 1, 260, 290, 320 },
         classicArtisanFirstAid = true },
-    { 3449, "Shadow Oil", "Alchemy", 165, 3824, { 3818 }, learningItemID = 6068 },
+    { 3449, "Shadow Oil", "Alchemy", 165, 3824, { { 3818, 4 } }, learningItemID = 6068 },
 }
 C_Item.IsItemDataCachedByID = function(id)
     assert(id == 3820 or id == 14529 or id == 3824, "Opening related recipes must keep spell IDs out of the item cache")
@@ -1081,11 +1097,15 @@ function addon.Search(query)
     if query == "@recipe 501" then return addon.SearchRecipeDetails(501) end
     if query == "runecloth bandage" then return { { id = 14529, name = "Runecloth Bandage" } } end
     if query == "craft fa" then return addon.SearchRecipes("", "craft", false, "First Aid") end
+    if query == "craft alchemy" then return addon.SearchRecipes("", "craft", false, "Alchemy") end
     if query == "craft shadow oil" then
         local results, hint, answer = addon.SearchRecipes("shadow oil", "craft")
         return results, hint, nil, answer
     end
-    if query == "shadow oil" then return { { id = 3824, name = "Shadow Oil" } } end
+    if query == "shadow oil" then
+        return { { id = 3824, name = "Shadow Oil" } }, nil, nil, nil,
+            { title = "Items", { title = "Recipes", rows = addon.GetItemRecipes(3824) } }
+    end
     return {}
 end
 local reloadToggle = SlashCmdList.QUICKITEMSEARCH
@@ -1094,6 +1114,36 @@ local kelp = assert(Result(function(entry) return entry.id == 3820 end))
 kelp.scripts.OnClick(kelp, "RightButton")
 ClickQuery("usedin 3820")
 assert(Result(function(entry) return entry.id == 501 end), "The reagent menu must open recipes despite old settings")
+do
+    Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id) return id == 3824 and 1600 or 125 end } } }
+    C_CurrencyInfo = { GetCoinTextureString = tostring }
+    local function HasSummary(value)
+        for _, label in ipairs(fontStrings) do
+            if label.parent == QuickItemSearchFrame and label:IsShown() and label:GetText() == value then return true end
+        end
+    end
+    local prices = "Cost / craft: 500  ·  Sale / item: 1600"
+    reloadToggle("craft shadow oil")
+    assert(not HasSummary(prices), "Disabled recipe prices should stay out of the top summary")
+    local settings = assert(PreferenceCheckbox(addonOptions, "Recipe prices"))
+    settings:SetChecked(true)
+    settings:Click()
+    assert(HasSummary(prices), "Show both prices at the top even with the skill requirement answer above the recipe row")
+    local recipe = assert(Result(function(entry) return entry.id == 3449 end))
+    assert(recipe.idLabel:GetText() == "Alchemy 165", "Prices should not crowd the recipe skill label")
+    tooltipLines = {}
+    recipe.scripts.OnEnter(recipe)
+    assert(table.concat(tooltipLines, "\n"):find(prices, 1, true), "Show the same values on hover")
+    reloadToggle("shadow oil")
+    assert(HasSummary("Shadow Oil  ·  " .. prices), "Show an exact related recipe on a plain item search")
+    reloadToggle("craft alchemy")
+    assert(HasSummary("Kelp Draught  ·  Cost / craft: 500"), "Name the selected recipe in a list")
+    searchBox.scripts.OnArrowPressed(searchBox, "DOWN")
+    assert(HasSummary("Shadow Oil  ·  " .. prices), "Update the summary when the selection changes")
+    reloadToggle("kelp")
+    assert(not HasSummary("Shadow Oil  ·  " .. prices), "Clear prices on unrelated searches")
+    Auctionator, C_CurrencyInfo = nil, nil
+end
 do
     reloadToggle("@recipe 501")
     local reagent = assert(Result(function(entry) return entry.id == 3820 end))

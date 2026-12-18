@@ -1,3 +1,7 @@
+## Quick Item Search 0.4.28
+
+- Recipe searches show the selected recipe's estimated cost per craft and sale price per item in the summary above the results. Estimates use saved Auctionator prices. Toggle both values with **Recipe prices** in the search cog or WoW AddOns settings.
+
 ## Quick Item Search 0.4.27
 
 - Quest details put objectives first and move zone, minimum level, and XP beneath the title. Previous and next quests start collapsed and show how many quests are in each list.
