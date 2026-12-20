@@ -742,6 +742,20 @@ for _, file in ipairs({ "GearIndex", "CraftedIndex", "GearSearch" }) do
     assert(loadfile(file .. ".lua"))("QuickItemSearch", bundled)
 end
 do
+    local quelShalla = "Quel'Shalla, the Perfect Darkness"
+    for _, query in ipairs({ quelShalla, "quel'shalla", "276786", "item:276786" }) do
+        local rows = bundled.Search(query)
+        assert(rows[1] and rows[1].id == 276786 and rows[1].name == quelShalla, query)
+    end
+    assert(bundled.Search("Right Tusk of Umbrinoth")[1].id == 280573)
+    assert(bundled.Search("Twisted Bough of the World Tree")[1].id == 266151)
+    local found = false
+    for _, row in ipairs(bundled.Search("level60 epic 1h")) do
+        if row.id == 276786 then found = true break end
+    end
+    assert(found, "Quel'Shalla should appear among level 60 epic one-handed weapons")
+end
+do
     local rows = section("First Aid", "Recipes", bundled)
     local firstAidRecipes = {}
     for _, row in ipairs(rows or {}) do

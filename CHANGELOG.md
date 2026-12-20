@@ -1,3 +1,7 @@
+## Quick Item Search 0.4.29
+
+- Refreshed the item and equipment indexes for WoW Forever 1.60.1.71542. Search now includes 736 more item names, including Quel'Shalla, the Perfect Darkness, and recent loot from Barrow Deeps, Hyjal Summit, and Onyxia's Lair.
+
 ## Quick Item Search 0.4.28
 
 - Recipe searches show the selected recipe's estimated cost per craft and sale price per item in the summary above the results. Estimates use saved Auctionator prices. Toggle both values with **Recipe prices** in the search cog or WoW AddOns settings.

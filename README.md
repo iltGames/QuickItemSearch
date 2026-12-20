@@ -130,7 +130,7 @@ Filter armor with `cloth`, `leather`, `mail` (or `chainmail`), or `plate`. You c
 
 Drag the grip at the top of the overlay to move it. Quick Item Search remembers the position across reloads.
 
-The bundled index contains 24,565 names from the English ItemSparse table installed with WoW Forever 1.60.1.70938 and that build's locally received item hotfixes. The game supplies tooltips, item links, and icons. The index can include internal or unobtainable items. Future or server-only items missing from the snapshot can still be queried by ID or link when the game exposes them.
+The bundled index contains 25,301 English item names for WoW Forever 1.60.1.71542. It combines the published ItemSparse table with local and mirrored hotfix records, including December raid loot and quest rewards revealed by the server. The game supplies tooltips, item links, and icons. The index can include internal or unobtainable items. Future or server-only items missing from the snapshot can still be queried by ID or link when the game exposes them.
 
 ## Installation
 
@@ -155,6 +155,8 @@ Edit the repository files and install the development copy with PowerShell:
 This installs **Quick Item Search (Dev)** in `AddOns/QuickItemSearchDev` with its own keybinding and `/qisdev` command. Enable either the dev or stable addon for the character you test with. Restart WoW to detect the dev addon the first time, then use `/reload` for subsequent edits.
 
 Run `lua tests/search.lua` from the repository root with Lua 5.1 to verify the parser and source filters. Refresh the recipe index with `node scripts/Generate-RecipeIndex.cjs <CraftingPath/Data>`.
+
+Refresh the item names, equipment filters, and PTR Only exclusions together with `node scripts/Generate-GearIndex.cjs <ItemSparse.csv> <DBCache.bin> [more caches]`. Use the English table export or extracted `ItemSparse.db2` and caches for the same Forever build. The current snapshot uses the build-71542 export and combines the local cache with Raidbots' enUS mirror. [ItemSparse CSV](https://wago.tools/db2/ItemSparse/csv?build=1.60.1.71542) [Raidbots cache](https://storage.googleapis.com/raidbots-static/wow/71542/enUS/DBCache.bin)
 
 ## Releases
 
